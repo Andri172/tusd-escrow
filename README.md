@@ -125,7 +125,7 @@ automatically; anyone can also paste an address to inspect a deployment.
 |---|---|
 | TusdEscrow | [`0xba07192c73bed9294e4fe1b94c15956fa6beb953`](https://explorer-test.qday.info/address/0xba07192c73bed9294e4fe1b94c15956fa6beb953) |
 | Deploy tx | [`0x57ab02e4bf1d2595ce82c0425dbf52f6a764ad1d39c7e2b17e5a0486f03ff7b1`](https://explorer-test.qday.info/tx/0x57ab02e4bf1d2595ce82c0425dbf52f6a764ad1d39c7e2b17e5a0486f03ff7b1) |
-| Deployed commit | The deployment was broadcast from this exact source tree on 2026-11-30; the cited commit is the public-repo commit that introduces this filled-in table (assigned when the repo is created). |
+| Deployed commit | `7d29916866b9c0c23593ad2e8d2aca1acd45c9bd` — the deployment was broadcast from this exact source tree on 2026-11-30; this is the public-repo commit that carries the full source tree the deployment was made from. |
 | Sample flow txs | post: [`0x5307396d…f152b`](https://explorer-test.qday.info/tx/0x5307396df619894ac6ea9ac38f26add0e8d863d39bc6bfde4a9974da5a4f152b) · claim: [`0x8fd42f32…2d98e`](https://explorer-test.qday.info/tx/0x8fd42f329c1d2ca2048d95ca78668d3c9a5d45c27c93ee79c83b91ec2212d98e) · submit: [`0xf9509012…a0782`](https://explorer-test.qday.info/tx/0xf950901251d80b69432cd6e7b42b533c227bb0011a4379a99b9dfdbd800a0782) · release: [`0x719db376…d879d`](https://explorer-test.qday.info/tx/0x719db3760a08bbca1ff379dc4d6027f8784d5c44c9505d7bde0f7285b77d879d) |
 | tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483` |
 | Deployer | `0x2faf587d74b5BaA203BF4C376E47A0e6e8B1FF07` (testnet-only account) |
