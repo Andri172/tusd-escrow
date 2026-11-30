@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TusdEscrow — tUSD8 escrow bounties on QDay Aevum</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#9da7b1; --accent:#2f81f7; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 30px; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 36px 0 10px; }
+  p, li { color: var(--text); }
+  .muted { color: var(--muted); }
+  .panel { background: var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin:14px 0; }
+  .steps { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  .step { background: var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .step b { display:block; margin-bottom:4px; }
+  .step span { color: var(--muted); font-size: 13px; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  input[type=text] { width: 100%; padding: 9px 10px; border-radius: 8px; border:1px solid var(--line); background:#0d1117; color:var(--text); }
+  button { background: var(--accent); color: white; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; font-size: 14px; }
+  button:disabled { opacity: .5; cursor: wait; }
+  table { width:100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align:left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .badge { display:inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border:1px solid var(--line); }
+  .st-Open { color: var(--accent); } .st-Claimed { color: var(--warn); } .st-Submitted { color: var(--warn); }
+  .st-Released { color: var(--ok); } .st-Refunded { color: var(--bad); }
+  .notice { border:1px solid var(--warn); background: rgba(210,153,34,.08); border-radius:10px; padding: 12px 16px; }
+  a { color: var(--accent); }
+  .stats { display:flex; gap: 22px; flex-wrap: wrap; }
+  .stats div b { font-size: 20px; display:block; }
+  .stats div span { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TusdEscrow</h1>
+  <p class="muted">Escrow bounties paid in <b>tUSD8</b> on the QDay Aevum testnet (chain 44005).
+  A poster locks tUSD8 for a task; a worker delivers; the escrow pays out on approval —
+  and can never be trapped by a silent poster.</p>
+
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="step"><b>1 · Post</b><span>The poster approves and locks tUSD8 in the contract, with a task description and a work deadline. Optionally the bounty is addressed to a registered payee name.</span></div>
+    <div class="step"><b>2 · Claim</b><span>A worker claims the bounty. Directed bounties can only be claimed by the named payee's address.</span></div>
+    <div class="step"><b>3 · Submit</b><span>The worker submits a proof link before the deadline. The poster can approve, or reject so the worker can improve and resubmit.</span></div>
+    <div class="step"><b>4 · Release</b><span>On approval the full escrow goes to the worker. No fees, ever.</span></div>
+    <div class="step"><b>5 · Safety valves</b><span>Deadline passed with no submission? The poster reclaims. Poster silent for 3 days after a submission? The worker releases the escrow themselves.</span></div>
+  </div>
+
+  <div class="panel">
+    <b>Trust properties</b>
+    <ul>
+      <li>The contract has <b>no owner and no admin functions</b> — nobody, including the deployer, can move escrowed funds outside the lifecycle above.</li>
+      <li>Every state change emits an event, so the full history of a bounty is auditable on-chain.</li>
+      <li>A built-in <b>payee registry</b> maps human-readable names to addresses (Confirmation of Payee). QDay's ERC-8004 registry is not open to builders yet, so the mapping lives in this contract until it can graduate on-chain.</li>
+    </ul>
+  </div>
+
+  <h2>Live board (read from the Aevum testnet)</h2>
+  <div id="placeholderNotice" class="notice" style="display:none">
+    The contract address below is still a placeholder. After the deploy phase, this page reads the
+    live board automatically — or paste any deployed TusdEscrow address and press “Load board”.
+  </div>
+  <div class="panel">
+    <label class="muted" for="addr">TusdEscrow contract address</label>
+    <input type="text" id="addr" class="mono" spellcheck="false">
+    <div style="margin-top:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <button id="loadBtn">Load board</button>
+      <span id="status" class="muted"></span>
+      <a id="explorerLink" href="#" target="_blank" rel="noopener" style="display:none">View contract on the explorer ↗</a>
+    </div>
+    <div class="stats" style="margin-top:16px">
+      <div><b id="statCount">–</b><span>bounties posted</span></div>
+      <div><b id="statReleased">–</b><span>tUSD8 released to workers</span></div>
+    </div>
+  </div>
+  <div class="panel" id="boardPanel">
+    <table>
+      <thead><tr><th>#</th><th>Title</th><th>Amount</th><th>Status</th><th>Poster → Worker</th><th>Deadline</th></tr></thead>
+      <tbody id="boardBody"><tr><td colspan="6" class="muted">No board loaded yet.</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2>Reproduce it yourself</h2>
+  <div class="panel">
+    <p>No hosted infrastructure is needed: the Docker image in this repo runs the complete
+    flow — post → claim → submit → release — against a local Aevum fork-style chain and prints every balance:</p>
+    <p class="mono">docker build -t tusdescrow . &amp;&amp; docker run --rm tusdescrow</p>
+    <p class="muted">Or run the Foundry test suite (23 local tests + a fork test against the real tUSD8): see the README.</p>
+  </div>
+
+  <p class="muted" style="margin-top:40px">Built for the Aevum Builder Challenge #1 (PQA Labs / QDay). Testnet only — tUSD8 and tQDAY are test tokens with no real-world value. MIT licensed.</p>
+</main>
+
+<script>
+"use strict";
+/* =====================================================================
+   DEPLOY PHASE: replace the placeholder below with the deployed
+   TusdEscrow address on QDay Aevum testnet, then commit. The page then
+   loads the live board on open. (DEPLOY.md, step 6.)
+   ===================================================================== */
+const DEPLOYED_ESCROW_ADDRESS = "0xba07192c73bed9294e4fe1b94c15956fa6beb953";
+
+const RPC_URL = "https://rpc-test.qday.info";
+const EXPLORER = "https://explorer-test.qday.info";
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+// Function selectors (keccak256 of the signature, first 4 bytes).
+const SEL = {
+  bountyCount: "0x3e362c96",        // bountyCount()
+  getBounties: "0x3d3b5dab",        // getBounties(uint256,uint256)
+  totalReleasedVolume: "0xe35e6672" // totalReleasedVolume()
+};
+const STATUSES = ["Open", "Claimed", "Submitted", "Released", "Refunded"];
+
+const addrInput = document.getElementById("addr");
+const statusEl = document.getElementById("status");
+const loadBtn = document.getElementById("loadBtn");
+
+if (/^0x[0-9a-fA-F]{40}$/.test(DEPLOYED_ESCROW_ADDRESS)) {
+  addrInput.value = DEPLOYED_ESCROW_ADDRESS;
+} else {
+  addrInput.value = "";
+  addrInput.placeholder = "0x… (deployed TusdEscrow address)";
+  document.getElementById("placeholderNotice").style.display = "block";
+}
+
+async function rpcCall(to, data) {
+  const res = await fetch(RPC_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to, data }, "latest"] })
+  });
+  const json = await res.json();
+  if (json.error) throw new Error(json.error.message || "RPC error");
+  return json.result;
+}
+
+function word(hex, i) { return hex.slice(2 + i * 64, 2 + (i + 1) * 64); }
+function toBig(hexWord) { return BigInt("0x" + hexWord); }
+function toAddr(hexWord) { return "0x" + hexWord.slice(24); }
+function readString(hex, byteOffset) {
+  const start = 2 + byteOffset * 2;
+  const len = Number(BigInt("0x" + hex.slice(start, start + 64)));
+  let out = "";
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = parseInt(hex.slice(start + 64 + i * 2, start + 64 + i * 2 + 2), 16);
+  }
+  return new TextDecoder().decode(bytes);
+}
+function fmtTusd(baseUnits) {
+  const v = BigInt(baseUnits);
+  const whole = v / 1000000n;
+  const frac = (v % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : `${whole}`;
+}
+function short(a) { return a === ZERO ? "—" : a.slice(0, 6) + "…" + a.slice(-4); }
+
+// Decode the Bounty[] returned by getBounties(offset, limit).
+function decodeBounties(hex) {
+  const arrayOffset = Number(toBig(word(hex, 0))); // bytes from data start
+  const base = arrayOffset / 32; // word index of the length word
+  const count = Number(toBig(word(hex, base)));
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const elemRel = Number(toBig(word(hex, base + 1 + i))); // relative to elements block
+    const elem = base + 1 + elemRel / 32;
+    const str = (w) => readString(hex, (elem * 32) + Number(toBig(word(hex, elem + w))));
+    out.push({
+      poster: toAddr(word(hex, elem + 0)),
+      worker: toAddr(word(hex, elem + 1)),
+      designatedWorker: toAddr(word(hex, elem + 2)),
+      amount: toBig(word(hex, elem + 3)),
+      workDeadline: Number(toBig(word(hex, elem + 4))),
+      status: Number(toBig(word(hex, elem + 6))),
+      title: str(7),
+      proofURI: str(9)
+    });
+  }
+  return out;
+}
+
+async function loadBoard() {
+  const addr = addrInput.value.trim();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+    statusEl.textContent = "Enter a valid contract address first.";
+    return;
+  }
+  loadBtn.disabled = true;
+  statusEl.textContent = "Loading from the Aevum testnet…";
+  const explorerLink = document.getElementById("explorerLink");
+  explorerLink.href = EXPLORER + "/address/" + addr;
+  explorerLink.style.display = "inline";
+  try {
+    const countHex = await rpcCall(addr, SEL.bountyCount);
+    const count = Number(toBig(word(countHex, 0)));
+    const volHex = await rpcCall(addr, SEL.totalReleasedVolume);
+    document.getElementById("statCount").textContent = count;
+    document.getElementById("statReleased").textContent = fmtTusd(toBig(word(volHex, 0)));
+
+    const body = document.getElementById("boardBody");
+    body.innerHTML = "";
+    if (count === 0) {
+      body.innerHTML = '<tr><td colspan="6" class="muted">No bounties posted yet.</td></tr>';
+    } else {
+      const args = SEL.getBounties
+        + (0).toString(16).padStart(64, "0")
+        + Math.min(count, 50).toString(16).padStart(64, "0");
+      const data = await rpcCall(addr, args);
+      const bounties = decodeBounties(data);
+      bounties.forEach((b, i) => {
+        const tr = document.createElement("tr");
+        const st = STATUSES[b.status] || "?";
+        tr.innerHTML =
+          "<td>" + i + "</td>" +
+          "<td>" + escapeHtml(b.title || "(untitled)") + "</td>" +
+          "<td>" + fmtTusd(b.amount) + " tUSD8</td>" +
+          '<td><span class="badge st-' + st + '">' + st + "</span></td>" +
+          "<td class='mono'>" + short(b.poster) + " → " + short(b.worker) + "</td>" +
+          "<td>" + new Date(b.workDeadline * 1000).toLocaleDateString() + "</td>";
+        body.appendChild(tr);
+      });
+    }
+    statusEl.textContent = "Live from chain 44005 · " + new Date().toLocaleTimeString();
+  } catch (e) {
+    statusEl.textContent = "Could not load the board: " + e.message;
+  } finally {
+    loadBtn.disabled = false;
+  }
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+loadBtn.addEventListener("click", loadBoard);
+if (/^0x[0-9a-fA-F]{40}$/.test(DEPLOYED_ESCROW_ADDRESS)) loadBoard();
+</script>
+</body>
+</html>

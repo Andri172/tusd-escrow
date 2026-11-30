@@ -1,0 +1,10 @@
+# Foundry build outputs
+cache/
+out/
+
+# Local environment / secrets — NEVER commit keys
+.env
+*.key
+keystore/
+broadcast/*/31337/
+broadcast/*/440050/
