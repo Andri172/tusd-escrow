@@ -116,6 +116,14 @@ const SEL = {
   totalReleasedVolume: "0xe35e6672" // totalReleasedVolume()
 };
 const STATUSES = ["Open", "Claimed", "Submitted", "Released", "Refunded"];
+// The contract zeroes a bounty's stored amount when it settles (release or
+// refund), so a settled row would misleadingly read "0 tUSD8". The settled
+// amount survives in the BountyReleased / BountyRefunded event logs; these
+// are their topic0 hashes, read back via the explorer API for display only.
+const SETTLED_TOPICS = {
+  "0x7eda54cfb5cdbbc9164a03b68525569d2a952f4e164955f7fb7436bafd4f1c17": "Released", // BountyReleased(uint256,address,uint256,bool)
+  "0x59cbaa3a907c8c5680de0f5d8ff23dc8a833b3fc3ed976482fdba799f616adab": "Refunded"  // BountyRefunded(uint256,address,uint256,string)
+};
 
 const addrInput = document.getElementById("addr");
 const statusEl = document.getElementById("status");
@@ -160,6 +168,32 @@ function fmtTusd(baseUnits) {
   return frac ? `${whole}.${frac}` : `${whole}`;
 }
 function short(a) { return a === ZERO ? "—" : a.slice(0, 6) + "…" + a.slice(-4); }
+
+// Map of bounty id -> settled amount (base units), from the release/refund
+// event logs. Display-only; returns an empty map if the explorer is
+// unreachable, so the board still loads from the chain alone.
+async function fetchSettledAmounts(addr) {
+  const settled = new Map();
+  try {
+    let url = EXPLORER + "/api/v2/addresses/" + addr + "/logs";
+    for (let page = 0; page < 5 && url; page++) {
+      const res = await fetch(url);
+      if (!res.ok) break;
+      const json = await res.json();
+      for (const log of json.items || []) {
+        const kind = SETTLED_TOPICS[(log.topics || [])[0]];
+        if (!kind || !log.topics[1] || !log.data) continue;
+        const id = Number(BigInt(log.topics[1]));
+        settled.set(id, toBig(word(log.data, 0))); // amount is the first data word
+      }
+      const next = json.next_page_params;
+      url = next
+        ? EXPLORER + "/api/v2/addresses/" + addr + "/logs?" + new URLSearchParams(next).toString()
+        : null;
+    }
+  } catch (e) { /* fall through with whatever was collected */ }
+  return settled;
+}
 
 // Decode the Bounty[] returned by getBounties(offset, limit).
 function decodeBounties(hex) {
@@ -213,13 +247,25 @@ async function loadBoard() {
         + Math.min(count, 50).toString(16).padStart(64, "0");
       const data = await rpcCall(addr, args);
       const bounties = decodeBounties(data);
+      // Settled bounties have their stored amount zeroed on-chain; recover
+      // the real figure from the event logs so the row does not read "0".
+      const needsSettled = bounties.some((b) => b.status >= 3 && b.amount === 0n);
+      const settled = needsSettled ? await fetchSettledAmounts(addr) : new Map();
       bounties.forEach((b, i) => {
         const tr = document.createElement("tr");
         const st = STATUSES[b.status] || "?";
+        let amountCell;
+        if (b.status >= 3 && b.amount === 0n) {
+          amountCell = settled.has(i)
+            ? st + " " + fmtTusd(settled.get(i)) + " tUSD8"
+            : st + " —";
+        } else {
+          amountCell = fmtTusd(b.amount) + " tUSD8";
+        }
         tr.innerHTML =
           "<td>" + i + "</td>" +
           "<td>" + escapeHtml(b.title || "(untitled)") + "</td>" +
-          "<td>" + fmtTusd(b.amount) + " tUSD8</td>" +
+          "<td>" + amountCell + "</td>" +
           '<td><span class="badge st-' + st + '">' + st + "</span></td>" +
           "<td class='mono'>" + short(b.poster) + " → " + short(b.worker) + "</td>" +
           "<td>" + new Date(b.workDeadline * 1000).toLocaleDateString() + "</td>";
