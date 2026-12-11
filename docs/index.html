@@ -247,30 +247,36 @@ async function loadBoard() {
         + Math.min(count, 50).toString(16).padStart(64, "0");
       const data = await rpcCall(addr, args);
       const bounties = decodeBounties(data);
-      // Settled bounties have their stored amount zeroed on-chain; recover
-      // the real figure from the event logs so the row does not read "0".
-      const needsSettled = bounties.some((b) => b.status >= 3 && b.amount === 0n);
-      const settled = needsSettled ? await fetchSettledAmounts(addr) : new Map();
       bounties.forEach((b, i) => {
         const tr = document.createElement("tr");
         const st = STATUSES[b.status] || "?";
-        let amountCell;
-        if (b.status >= 3 && b.amount === 0n) {
-          amountCell = settled.has(i)
-            ? st + " " + fmtTusd(settled.get(i)) + " tUSD8"
-            : st + " —";
-        } else {
-          amountCell = fmtTusd(b.amount) + " tUSD8";
-        }
+        // Settled bounties have their stored amount zeroed on-chain; show a
+        // neutral label first, then fill in the real figure from the event
+        // logs below so the row never reads a misleading "0 tUSD8".
+        const amountCell = (b.status >= 3 && b.amount === 0n)
+          ? st + " —"
+          : fmtTusd(b.amount) + " tUSD8";
         tr.innerHTML =
           "<td>" + i + "</td>" +
           "<td>" + escapeHtml(b.title || "(untitled)") + "</td>" +
-          "<td>" + amountCell + "</td>" +
+          '<td id="amt-' + i + '">' + amountCell + "</td>" +
           '<td><span class="badge st-' + st + '">' + st + "</span></td>" +
           "<td class='mono'>" + short(b.poster) + " → " + short(b.worker) + "</td>" +
           "<td>" + new Date(b.workDeadline * 1000).toLocaleDateString() + "</td>";
         body.appendChild(tr);
       });
+      // Fill in settled amounts from the event logs without blocking the
+      // board render above (the explorer can be slow to answer).
+      if (bounties.some((b) => b.status >= 3 && b.amount === 0n)) {
+        fetchSettledAmounts(addr).then((settled) => {
+          bounties.forEach((b, i) => {
+            if (b.status >= 3 && b.amount === 0n && settled.has(i)) {
+              const cell = document.getElementById("amt-" + i);
+              if (cell) cell.textContent = (STATUSES[b.status] || "?") + " " + fmtTusd(settled.get(i)) + " tUSD8";
+            }
+          });
+        });
+      }
     }
     statusEl.textContent = "Live from chain 44005 · " + new Date().toLocaleTimeString();
   } catch (e) {
